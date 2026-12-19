@@ -87,15 +87,54 @@ El cuaderno [`notebooks/05_inference_submission.ipynb`](notebooks/05_inference_s
 
 ---
 
+## 📊 Datos Oficiales de la Competición
+
+La competición proporciona estudios multimodales de resonancia magnética de rodilla en formato DICOM junto con metadatos tabulares e informes radiológicos multilingües:
+
+| Archivo | Granularidad | Columnas principales | Disponibilidad en test |
+| :--- | :--- | :--- | :--- |
+| `train.csv` | 1 fila por estudio (`4.407` estudios) | `StudyInstanceUID`, `PatientSex`, `Report` (texto libre multilingüe) y las 12 etiquetas binarias (anotadas explícitamente solo en ~58 estudios *Gold*) | `test.csv` contiene **solo** `StudyInstanceUID` (**sin `Report`**) |
+| `train_series.csv` | 1 fila por serie (`24.371` series) | `StudyInstanceUID`, `SeriesInstanceUID`, `Anatomical_Plane` (`Axial`, `Coronal`, `Sagittal`), `Fluid_Sensitive`, `Fat_Suppression` | `test_series.csv` (mismo esquema sobre el *hidden test set*) |
+| `train_series/` | Volúmenes DICOM | `<StudyInstanceUID>/<SeriesInstanceUID>/*.dcm` | `test_series/` (conjunto oculto evaluado offline en GPU ≤ 9h) |
+
+> **Implicación clave:** dado que `Report` no existe en `test.csv`, el texto radiológico se utiliza exclusivamente durante el entrenamiento para generar supervisión débil (`report_labels_v2.csv`), mientras que la inferencia depende al **100 % de las imágenes DICOM**.
+
+---
+
+## 🏆 Resultados en Kaggle (Public / Private Leaderboard)
+
+La competición finalizó el **22 de octubre de 2026**. A continuación se resumen las entregas válidas registradas en el historial oficial junto con la referencia del *Top 10*:
+
+| Entrega / Referencia | Fecha (UTC) | Public LB (Macro AUC) | Private LB (Macro AUC) | Notas |
+| :--- | :---: | :---: | :---: | :--- |
+| **Entrega inicial (`JavierHerreros`)** | 2026-08-17 | **0.822** | **0.808** | Mejor resultado registrado del proyecto |
+| **Stacking v9 (`notebook2414b9d250 \| Version 9`)** | 2026-11-18 | `0.813` | `0.794` | Pipeline completo (30 `.pth` + XGBoost 60 modelos) |
+| *Entregas de depuración (`v1`, `v3`–`v8`)* | Oct–Nov 2026 | `0.500` | `0.500` | Activación del *fallback* neutro (`0.5`) durante integración offline |
+| **Referencia Top 10 oficial** | 2026-10-22 | — | `0.957–0.960` | 1.º `Team Kangaroo🦘` (`0.960`), 2.º `MURAD` (`0.960`), 3.º `DataTech Club` (`0.959`) |
+
+### ¿Por qué el Stacking v9 (`0.794` Private) quedó por debajo de la entrega inicial (`0.808` Private)?
+La auditoría técnica de los cuadernos explica la diferencia mediante cuatro factores concretos:
+1. **Desajuste de normalización en `DenseNet3DModel`:** en entrenamiento (`03_train_densenet121_3d.ipynb`) la entrada se escala solo a `[0, 1]`, mientras que en inferencia (`05_inference_submission.ipynb`) se aplica además `(x - 0.45) / 0.225`, desplazando la distribución de entrada de los 10 modelos 3D.
+2. **Entrenamiento parcial de XGBoost:** debido a filas vacías/corruptas en los CSV OOF de ResNet-200D `r224` (*folds* 1 y 2), el *inner join* de Nivel 2 se redujo de `4.407` a `2.636` pacientes.
+3. **OOF de última época en DenseNet 3D:** `03_train_densenet121_3d.ipynb` exportó `pv` (última época) en lugar de `oof_preds[va]` (mejor época seleccionada por validación).
+4. **Cobertura de cortes en inferencia 2.5D:** la fase A construye un único grupo de `3` cortes por *slot* sin ventanas solapadas (TTA), reduciendo el muestreo volumétrico disponible respecto a la inferencia con múltiples grupos.
+
+---
+
 ## 🔍 Hallazgos Técnicos y Líneas Futuras de Mejora
 
-Durante la auditoría del *pipeline* se identificaron los siguientes puntos accionables para futuras iteraciones:
+Combinando los hallazgos propios de la auditoría del *pipeline* con las técnicas observadas en las **soluciones ganadoras publicadas tras el cierre de la competición**:
 
-1. **Recuperar los 4.407 pacientes en XGBoost:** en ResNet-200D (`r224`), los CSV OOF de los *folds* 1 y 2 tuvieron filas vacías/corruptas (aunque sus pesos `.pth` son válidos), reduciendo el *inner join* de Nivel 2 a `2.636` estudios. Regenerar esos dos OOF directamente desde los `.pth` permitiría entrenar XGBoost sobre el conjunto completo.
-2. **Alinear normalización de `DenseNet3DModel`:** el cuaderno de entrenamiento escala a `[0, 1]`, mientras que el cuaderno de inferencia aplica además `(x - 0.45) / 0.225`. Unificar ambos criterios evitará un desplazamiento de distribución en los *logits* 3D.
-3. **Guardado de OOF en `03_train_densenet121_3d.ipynb`:** el código actual exporta `pv` (última época) en lugar de `oof_preds[va]` (mejor época según la métrica combinada).
-4. **Nombre de *checkpoint* heredado en DenseNet 3D:** `03_train_densenet121_3d.ipynb` guarda con el prefijo literal `dinov2_{res}_fold{f}.pth` (los archivos fueron renombrados manualmente a `densenet_*` antes de empaquetarlos para inferencia).
-5. **Optimizaciones de *ensemble*:** probar calibración/optimización de pesos (*Nelder-Mead*, *Optuna*), *meta-learners* adicionales (LightGBM / regresión logística regularizada) y TTA con ventanas solapadas.
+1. **Corregir las discrepancias del *stacking* actual (alta prioridad):**
+   - Alinear la normalización de `DenseNet3DModel` entre entrenamiento e inferencia.
+   - Regenerar los OOF de ResNet-200D `r224` (*folds* 1–2) directamente desde los `.pth` válidos para entrenar XGBoost sobre los `4.407` estudios completos.
+   - Guardar `oof_preds[va]` (mejor época) y corregir el prefijo literal `dinov2_` en `03_train_densenet121_3d.ipynb`.
+2. **Superar el cuello de botella de los ~58 estudios *Gold* (*Vision-LLM soft labels*):**
+   - Las soluciones del Top 10 (p. ej. 1.º, 2.º, 4.º y 7.º puesto) combinaron **modelos Vision-LLM que leen directamente las imágenes junto al informe** para refinar *soft labels* calibradas y realizar pseudo-etiquetado, cerrando la brecha entre las etiquetas extraídas solo de texto y la evaluación visual directa del test.
+3. **Arquitecturas y agregación MIL:**
+   - Explorar *backbones* modernos empleados por los ganadores (**ConvNeXt**, **MambaOut**) y cabezales de *Multiple Instance Learning* (**MIL** con *label-query*) sobre mayor densidad de cortes por *slot* (incluyendo TTA con ventanas solapadas).
+4. **Optimización de *ensemble* y calibración:**
+   - Evaluar *blending* calibrado con optimización de pesos (*Nelder-Mead*, *Optuna*) y meta-modelos alternativos (LightGBM / regresión logística regularizada) comparando siempre por Macro AUC en los mismos 5 *folds* MD5.
 
 ---
 

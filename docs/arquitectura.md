@@ -4,7 +4,13 @@ Este documento detalla las decisiones de ingeniería, preprocesamiento físico d
 
 ---
 
-## 1. Preprocesamiento DICOM común
+## 1. Esquema oficial de datos y preprocesamiento DICOM común
+
+### 1.0 Estructura oficial de Kaggle (`train` vs. `test`)
+
+- **`train.csv` (`4.407` estudios):** `StudyInstanceUID`, `PatientSex`, `Report` (informe radiológico en texto libre multilingüe) y las 12 etiquetas binarias (solo ~58 estudios *Gold* cuentan con anotación explícita de radiólogos).
+- **`train_series.csv` / `test_series.csv`:** `StudyInstanceUID`, `SeriesInstanceUID`, `Anatomical_Plane` (`Axial`, `Coronal`, `Sagittal`), `Fluid_Sensitive`, `Fat_Suppression`.
+- **`test.csv` (*hidden test set*):** contiene únicamente `StudyInstanceUID` (**sin `Report`**), por lo que el modelo de inferencia opera exclusivamente a partir de los volúmenes DICOM de `test_series/`.
 
 ### 1.1 Recuperación de contraste y *slots* anatómicos
 
@@ -138,3 +144,5 @@ Para las 6 ramas activas (`dino224`, `dino336`, `res224`, `res336`, `dense224`, 
 | Guardado OOF en DenseNet 3D | Guarda `pv` (última época) | — | Cambiar a `oof_preds[va]` (mejor época) |
 | Prefijo de guardado en DenseNet 3D | Literal `dinov2_{res}_fold{f}.pth` | Busca estrictamente `densenet*` | Corregir prefijo al re-entrenar |
 | OOF de ResNet `r224` folds 1–2 | Filas vacías/corruptas en CSV | Los `.pth` sí son válidos | Regenerar OOF desde los `.pth` para usar los 4.407 estudios en XGBoost |
+
+> **Impacto observado en Kaggle:** la combinación de estos factores (principalmente la normalización adicional `(x - 0.45) / 0.225` en `DenseNet3DModel`, la reducción del *inner join* de XGBoost a `2.636` pacientes, el uso de `pv` de última época en los OOF de DenseNet y la inferencia 2.5D con 1 solo grupo de 3 cortes) explica que el **Stacking v9** (`0.813` Public / `0.794` Private) obtuviera una puntuación ligeramente inferior a la **entrega inicial** (`0.822` Public / `0.808` Private). Como referencia, el cierre oficial del reto (22 de octubre de 2026) situó el Top 10 en `0.957–0.960`, liderado por soluciones con *Vision-LLM soft labels*, arquitecturas MIL/ConvNeXt/MambaOut y pseudo-etiquetado.
