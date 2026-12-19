@@ -57,11 +57,12 @@ flowchart LR
 ```text
 .
 ├── notebooks/
+│   ├── 00_regenerate_clean_oofs.ipynb   # Regeneración OOF (0 épocas) con TTA físico y DenseNet3D corregida
 │   ├── 01_train_dinov2_25d.ipynb        # Nivel 1: DINOv2-Small 2.5D (5 folds × r224/r336)
 │   ├── 02_train_resnet200d_25d.ipynb    # Nivel 1: ResNet-200D 2.5D (5 folds × r224/r336)
 │   ├── 03_train_densenet121_3d.ipynb    # Nivel 1: DenseNet-121 3D MONAI (modular por TARGET_FOLD)
-│   ├── 04_train_meta_xgboost.ipynb      # Nivel 2: Meta-Learner XGBoost (60 modelos)
-│   └── 05_inference_submission.ipynb    # Inferencia offline en Kaggle (GPU, sin Internet, ≤ 9h)
+│   ├── 04_train_meta_xgboost.ipynb      # Nivel 2: Benchmark calibrado (Z-Logit LR / Simplex / XGB Monótono)
+│   └── 05_inference_submission.ipynb    # Inferencia offline en Kaggle (TTA + Stacking v2, GPU ≤ 9h)
 ├── docs/
 │   └── arquitectura.md                  # Documentación técnica detallada del preprocesamiento y modelos
 ├── .gitignore                           # Exclusión de DICOM, datos, pesos .pth/.pkl y CSV pesados
