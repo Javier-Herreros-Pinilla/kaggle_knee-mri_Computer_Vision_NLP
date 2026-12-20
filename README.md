@@ -109,8 +109,9 @@ La competición finalizó el **22 de octubre de 2026**. A continuación se resum
 
 | Entrega / Referencia | Fecha (UTC) | Public LB (Macro AUC) | Private LB (Macro AUC) | Notas |
 | :--- | :---: | :---: | :---: | :--- |
-| **Entrega inicial (`JavierHerreros`)** | 2026-08-17 | **0.822** | **0.808** | Mejor resultado registrado del proyecto |
-| **Stacking v9 (`notebook2414b9d250 \| Version 9`)** | 2026-11-18 | `0.813` | `0.794` | Pipeline completo (30 `.pth` + XGBoost 60 modelos) |
+| **Stacking v11 (`notebook2414b9d250 \| Version 11`)** | 2026-12-20 | **0.824** | `0.806` | **Récord Public LB** (`TTA + Stacking v2 Z-Logit Simplex + DenseNet3D corregida`, `+0.011` Pub / `+0.012` Priv vs v9) |
+| **Entrega inicial (`JavierHerreros`)** | 2026-08-17 | `0.822` | **0.808** | Mejor Private LB registrado |
+| **Stacking v9 (`notebook2414b9d250 \| Version 9`)** | 2026-11-18 | `0.813` | `0.794` | Pipeline previo con bugs de `DenseNet3D` y XGBoost v1 |
 | *Entregas de depuración (`v1`, `v3`–`v8`)* | Oct–Nov 2026 | `0.500` | `0.500` | Activación del *fallback* neutro (`0.5`) durante integración offline |
 | **Referencia Top 10 oficial** | 2026-10-22 | — | `0.957–0.960` | 1.º `Team Kangaroo🦘` (`0.960`), 2.º `MURAD` (`0.960`), 3.º `DataTech Club` (`0.959`) |
 
@@ -132,7 +133,11 @@ La regeneración limpia en Kaggle (`rsna-knee-oof-regeneration` v4, con `DenseNe
 | Nivel 2 v2: `hybrid_blend` | — | `0.79477` / `0.78446` | — |
 | **Nivel 2 v2: `zlogit_simplex_blend` (ganador)** | — | **`0.79594`** / **`0.78692`** | **`+0.0305` vs v1** |
 
-El ganador `zlogit_simplex_blend` supera a la mejor rama individual (`dino336` + TTA) en **8 de las 12 patologías** (`ACL`, `Medial Meniscus`, `Lateral Meniscus`, `Lateral OA`, `PF OA`, `Effusion`, `Synovitis`, `Fracture`). El *bundle* v2 se publicó en `javierherreros/extras-entrega-rsna` y se lanzó `notebook2414b9d250` **Version 10** en Kaggle.
+El ganador `zlogit_simplex_blend` supera a la mejor rama individual (`dino336` + TTA) en **8 de las 12 patologías** (`ACL`, `Medial Meniscus`, `Lateral Meniscus`, `Lateral OA`, `PF OA`, `Effusion`, `Synovitis`, `Fracture`). El *bundle* v2 se publicó en `javierherreros/extras-entrega-rsna` y la ejecución **`notebook2414b9d250 | Version 11`** (tras el cierre de la competición) alcanzó **Public `0.824` / Private `0.806`**.
+
+### Coherencia de nombres (actualizado)
+- **Cuadernos `01`–`04`:** nombres de salida unificados por arquitectura (`dinov2_`, `resnet200d_`, `densenet_` tanto en `.pth` como en `oof_*.csv`), corrigiendo además en `03_train_densenet121_3d.ipynb` el prefijo literal `dinov2_` y la exportación de `oof_preds[va]` (mejor época).
+- **Datasets de Kaggle:** corregido el intercambio histórico entre `javierherreros/resnet` (ahora `10` `resnet200d_*.pth`) y `javierherreros/densenet` (ahora `10` `densenet_*.pth`), y actualizados los 3 datasets de OOF (`rsna-knee-oof-dinov2`, `rsna-knee-off-resnet`, `rsna-knee-oof-densenet`) con los OOF limpios regenerados con TTA y nombres canónicos.
 
 ### ¿Por qué el Stacking v9 (`0.794` Private) quedó por debajo de la entrega inicial (`0.808` Private)?
 La auditoría técnica de los cuadernos explica la diferencia mediante cuatro factores concretos:
@@ -147,10 +152,10 @@ La auditoría técnica de los cuadernos explica la diferencia mediante cuatro fa
 
 Combinando los hallazgos propios de la auditoría del *pipeline* con las técnicas observadas en las **soluciones ganadoras publicadas tras el cierre de la competición**:
 
-1. **Corregir las discrepancias del *stacking* actual (alta prioridad):**
-   - Alinear la normalización de `DenseNet3DModel` entre entrenamiento e inferencia.
-   - Regenerar los OOF de ResNet-200D `r224` (*folds* 1–2) directamente desde los `.pth` válidos para entrenar XGBoost sobre los `4.407` estudios completos.
-   - Guardar `oof_preds[va]` (mejor época) y corregir el prefijo literal `dinov2_` en `03_train_densenet121_3d.ipynb`.
+1. **Correcciones ya aplicadas al *stacking* actual:**
+   - Alineada la normalización de `DenseNet3DModel` entre entrenamiento e inferencia (`[0, 1]`).
+   - Regenerados los OOF de los `4.407` estudios con TTA físico (`fingerprint = 0.00000` en `30/30` `.pth`) y entrenado el Nivel 2 v2 (`zlogit_simplex_blend`, `0.79594`).
+   - Corregidos en `03_train_densenet121_3d.ipynb` el guardado de `oof_preds[va]` (mejor época) y el prefijo `densenet_`, junto con el deshecho del intercambio `resnet` ↔ `densenet` en Kaggle.
 2. **Superar el cuello de botella de los ~58 estudios *Gold* (*Vision-LLM soft labels*):**
    - Las soluciones del Top 10 (p. ej. 1.º, 2.º, 4.º y 7.º puesto) combinaron **modelos Vision-LLM que leen directamente las imágenes junto al informe** para refinar *soft labels* calibradas y realizar pseudo-etiquetado, cerrando la brecha entre las etiquetas extraídas solo de texto y la evaluación visual directa del test.
 3. **Arquitecturas y agregación MIL:**

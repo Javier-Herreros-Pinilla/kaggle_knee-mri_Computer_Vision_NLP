@@ -294,8 +294,9 @@ Todas las ramas comparten una receta diseñada para datos médicos ruidosos y de
 | **Nivel 2 v2: `zlogit_simplex_blend` (ganador)** | — | **`0.79594`** / **`0.78692`** | **`+0.0305` vs v1** |
 
 **Contexto en Kaggle Leaderboard (cierre oficial: 22 de octubre de 2026):**
-- Entrega inicial (`JavierHerreros`, 2026-08-17): **Public `0.822` / Private `0.808`**.
-- Stacking v9 (`notebook2414b9d250 | Version 9`, 2026-11-18): **Public `0.813` / Private `0.794`** (antes de las correcciones de `DenseNet3D`, OOF regenerados, TTA y Nivel 2 v2).
+- **Stacking v11 (`notebook2414b9d250 | Version 11`, 2026-12-20, *after deadline*):** **Public `0.824` / Private `0.806`** — **récord personal en Public LB** (`+0.011` Public / `+0.012` Private respecto a v9, tras corregir `DenseNet3D`, regenerar OOF con TTA y usar `zlogit_simplex_blend`).
+- Entrega inicial (`JavierHerreros`, 2026-08-17): Public `0.822` / **Private `0.808`**.
+- Stacking v9 (`notebook2414b9d250 | Version 9`, 2026-11-18): Public `0.813` / Private `0.794` (antes de las correcciones).
 - Referencia Top 10 oficial: `0.957–0.960` (las soluciones ganadoras usaron *Vision-LLM soft labels* leyendo imágenes e informes a la vez, ConvNeXt/MambaOut, cabezales MIL con *label-query* y pseudo-etiquetado).
 
 > *→ Continúa en Nivel 3: [3.5 ROC AUC, espacio Z-Logit, TTA y Stacking v2](#35-roc-auc-espacio-z-logit-tta-y-stacking-v2) y [3.6 Diagnóstico matemático del Stacking v1](#36-diagnóstico-matemático-del-stacking-v1-y-huella-sintética).*
@@ -307,7 +308,7 @@ Todas las ramas comparten una receta diseñada para datos médicos ruidosos y de
 El cuaderno [`05_inference_submission.ipynb`](../notebooks/05_inference_submission.ipynb) debe terminar en **≤ 9 horas** con **GPU y sin Internet**:
 
 1. **Dependencias 100 % locales:** instala `monai` desde `.whl` adjuntos (`pip install --no-index --find-links=...`), construye DINOv2 desde `config.json` con `AutoModel.from_config(...)` y ResNet-200D con `pretrained=False`.
-2. **Filtrado estricto por prefijo:** debido a un intercambio histórico de nombres en los datasets de Kaggle (`densenet` contiene `resnet200d_*.pth` y `resnet` contiene `densenet_*.pth`), los checkpoints se asignan exclusivamente por el prefijo del nombre de archivo (`dinov2*`, `resnet*`, `densenet*`).
+2. **Filtrado estricto por prefijo:** históricamente los datasets de Kaggle `densenet` y `resnet` tuvieron sus `.pth` intercambiados; aunque el intercambio **ya se corrigió** en Kaggle y en los cuadernos `01`–`03`, el filtrado estricto por prefijo (`dinov2*`, `resnet*`, `densenet*`) se mantiene como salvaguarda defensiva.
 3. **Procesamiento por bloques y caché única:** ordena las cabeceras DICOM de *test* **una sola vez**, procesa en bloques de `CHUNK_STUDIES = 1200` con presupuesto de seguridad `TIME_BUDGET = 8.5 * 3600`, construye **una única caché de 9 cortes** (`336×336` `uint8`) compartida entre ramas 2.5D y 3D (con `torch.load(..., weights_only=False)` por el *fingerprint* NumPy en PyTorch 2.6+) y libera RAM entre fases.
 4. **Respaldos en capas:** escribe un `submission.csv` neutro (`0.5`) al principio para evitar fallos sin archivo; soporta tanto *bundles* v2 como v1 y dispone de `weighted_zlogit_fallback` si faltase el *bundle*; finalmente exporta `rank(pct=True)` por columna.
 

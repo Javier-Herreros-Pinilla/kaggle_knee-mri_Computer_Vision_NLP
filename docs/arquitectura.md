@@ -136,13 +136,15 @@ Para las 6 ramas activas (`dino224`, `dino336`, `res224`, `res336`, `dense224`, 
 
 ---
 
-## 6. Diferencias conocidas entre cuadernos
+## 6. Historial de discrepancias y estado actual
 
-| Aspecto | Entrenamiento | Inferencia (`05_inference_submission.ipynb`) | Impacto / Acción recomendada |
-| :--- | :--- | :--- | :--- |
-| Normalización en `DenseNet3DModel` | Solo `[0, 1]` | `[0, 1]` seguido de `(x - 0.45) / 0.225` | Alinear ambos en futuras ejecuciones |
-| Guardado OOF en DenseNet 3D | Guarda `pv` (última época) | — | Cambiar a `oof_preds[va]` (mejor época) |
-| Prefijo de guardado en DenseNet 3D | Literal `dinov2_{res}_fold{f}.pth` | Busca estrictamente `densenet*` | Corregir prefijo al re-entrenar |
-| OOF de ResNet `r224` folds 1–2 | Filas vacías/corruptas en CSV | Los `.pth` sí son válidos | Regenerar OOF desde los `.pth` para usar los 4.407 estudios en XGBoost |
+| Aspecto | Problema histórico | Estado actual (corregido) |
+| :--- | :--- | :--- |
+| Normalización en `DenseNet3DModel` | Inferencia v9 añadía `(x - 0.45) / 0.225` sobre `[0, 1]` | Corregido a `[0, 1]` en `00` y `05` |
+| Guardado OOF en DenseNet 3D | `03` guardaba `pv` (última época) | Corregido a `oof_preds[va]` (mejor época) |
+| Prefijo de guardado en DenseNet 3D | `03` usaba literal `dinov2_{res}_fold{f}.pth` | Corregido a `densenet_{res}_fold{f}.pth` y `oof_densenet_*` |
+| Nombres OOF en `01` y `02` | Faltaba el prefijo de arquitectura (`oof_r224*.csv`, `_FULL`) | Unificados como `oof_dinov2_*` y `oof_resnet200d_*` |
+| Datasets de Kaggle (`resnet` ↔ `densenet`) | Tenían los `.pth` intercambiados | Deshecho el intercambio y subidos OOF limpios TTA |
+| OOF de ResNet `r224` folds 1–2 | Filas vacías/corruptas en CSV | Regenerados desde `.pth` (`4.407` est., `fingerprint = 0.00000`) |
 
-> **Impacto observado en Kaggle:** la combinación de estos factores (principalmente la normalización adicional `(x - 0.45) / 0.225` en `DenseNet3DModel`, la reducción del *inner join* de XGBoost a `2.636` pacientes, el uso de `pv` de última época en los OOF de DenseNet y la inferencia 2.5D con 1 solo grupo de 3 cortes) explica que el **Stacking v9** (`0.813` Public / `0.794` Private) obtuviera una puntuación ligeramente inferior a la **entrega inicial** (`0.822` Public / `0.808` Private). Como referencia, el cierre oficial del reto (22 de octubre de 2026) situó el Top 10 en `0.957–0.960`, liderado por soluciones con *Vision-LLM soft labels*, arquitecturas MIL/ConvNeXt/MambaOut y pseudo-etiquetado.
+> **Impacto observado en Kaggle:** corregir estos factores junto al TTA físico y el meta-modelo `zlogit_simplex_blend` llevó la entrega **`notebook2414b9d250 | Version 11`** (2026-12-20) a **Public `0.824` / Private `0.806`** (frente a `0.813` / `0.794` en Stacking v9 y `0.822` / `0.808` en la entrega inicial). Como referencia, el cierre oficial del reto (22 de octubre de 2026) situó el Top 10 en `0.957–0.960`, liderado por soluciones con *Vision-LLM soft labels*, arquitecturas MIL/ConvNeXt/MambaOut y pseudo-etiquetado.
