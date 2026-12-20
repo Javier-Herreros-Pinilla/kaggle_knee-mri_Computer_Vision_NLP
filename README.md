@@ -64,7 +64,8 @@ flowchart LR
 │   ├── 04_train_meta_xgboost.ipynb      # Nivel 2: Benchmark calibrado (Z-Logit LR / Simplex / XGB Monótono)
 │   └── 05_inference_submission.ipynb    # Inferencia offline en Kaggle (TTA + Stacking v2, GPU ≤ 9h)
 ├── docs/
-│   └── arquitectura.md                  # Documentación técnica detallada del preprocesamiento y modelos
+│   ├── arquitectura.md                  # Documentación técnica detallada del preprocesamiento y modelos
+│   └── guia_completa_3_niveles.md       # Guía completa e interconectada (Principiante → Intermedio → Avanzado)
 ├── .gitignore                           # Exclusión de DICOM, datos, pesos .pth/.pkl y CSV pesados
 └── README.md
 ```
@@ -161,7 +162,8 @@ Combinando los hallazgos propios de la auditoría del *pipeline* con las técnic
 
 ## 📚 Documentación Adicional
 
-Para el detalle completo de ecuaciones, clasificación de secuencias DICOM ($T_R / T_E$, *FatSat*), normalización de lateralidad LPS, atención enmascarada `SlotHead` e ingeniería de *meta-features*, consulta [`docs/arquitectura.md`](docs/arquitectura.md).
+- **[Guía completa en 3 niveles](docs/guia_completa_3_niveles.md):** explicación progresiva e interconectada de todo el proyecto (Nivel 1 **Principiante** desde cero, Nivel 2 **Intermedio** con arquitectura e hiperparámetros reales, y Nivel 3 **Avanzado** con formulación matemática completa, análisis de errores y pesos aprendidos por patología).
+- **[Arquitectura técnica](docs/arquitectura.md):** ficha técnica condensada con ecuaciones de preprocesamiento DICOM ($T_R / T_E$, *FatSat*), normalización de lateralidad LPS, atención enmascarada `SlotHead` e ingeniería de *meta-features*.
 
 ---
 
