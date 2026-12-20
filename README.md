@@ -113,6 +113,26 @@ La competición finalizó el **22 de octubre de 2026**. A continuación se resum
 | *Entregas de depuración (`v1`, `v3`–`v8`)* | Oct–Nov 2026 | `0.500` | `0.500` | Activación del *fallback* neutro (`0.5`) durante integración offline |
 | **Referencia Top 10 oficial** | 2026-10-22 | — | `0.957–0.960` | 1.º `Team Kangaroo🦘` (`0.960`), 2.º `MURAD` (`0.960`), 3.º `DataTech Club` (`0.959`) |
 
+### Resultados OOF regenerados (0 épocas, `fingerprint = 0.00000` en los 30 `.pth`) y Nivel 2 v2
+
+La regeneración limpia en Kaggle (`rsna-knee-oof-regeneration` v4, con `DenseNet3DModel` corregido a `[0, 1]` y remapeo de DINOv2 v4→v5) confirmó que el **TTA físico mejoró las 6/6 ramas**:
+
+| Rama / Meta-modelo (`4.407` est., 5 folds MD5) | `1win` All / Gold | `TTA` All / Gold | Ganancia TTA (All) |
+| :--- | :---: | :---: | :---: |
+| `dino224` | `0.77932` / `0.77521` | `0.78662` / `0.78327` | `+0.0073` |
+| `dino336` *(mejor individual)* | `0.78842` / `0.78810` | **`0.79430`** / `0.78766` | `+0.0059` |
+| `res224` | `0.74359` / `0.72801` | `0.76067` / `0.74836` | **`+0.0171`** |
+| `res336` | `0.72855` / `0.70119` | `0.74267` / `0.70956` | **`+0.0141`** |
+| `dense224` | `0.70241` / `0.68764` | `0.70510` / `0.69213` | `+0.0027` |
+| `dense336` | `0.68747` / `0.66354` | `0.68945` / `0.66826` | `+0.0020` |
+| **Nivel 2 v1 (`XGBoost` 216 *feats*, 3 folds)** | `0.76547` / `0.77870` *(n=40)* | — | — |
+| Nivel 2 v2: `xgb_monotone` | — | `0.78132` / `0.75626` | — |
+| Nivel 2 v2: `zlogit_logreg_l2` | — | `0.79406` / `0.78401` | — |
+| Nivel 2 v2: `hybrid_blend` | — | `0.79477` / `0.78446` | — |
+| **Nivel 2 v2: `zlogit_simplex_blend` (ganador)** | — | **`0.79594`** / **`0.78692`** | **`+0.0305` vs v1** |
+
+El ganador `zlogit_simplex_blend` supera a la mejor rama individual (`dino336` + TTA) en **8 de las 12 patologías** (`ACL`, `Medial Meniscus`, `Lateral Meniscus`, `Lateral OA`, `PF OA`, `Effusion`, `Synovitis`, `Fracture`). El *bundle* v2 se publicó en `javierherreros/extras-entrega-rsna` y se lanzó `notebook2414b9d250` **Version 10** en Kaggle.
+
 ### ¿Por qué el Stacking v9 (`0.794` Private) quedó por debajo de la entrega inicial (`0.808` Private)?
 La auditoría técnica de los cuadernos explica la diferencia mediante cuatro factores concretos:
 1. **Desajuste de normalización en `DenseNet3DModel`:** en entrenamiento (`03_train_densenet121_3d.ipynb`) la entrada se escala solo a `[0, 1]`, mientras que en inferencia (`05_inference_submission.ipynb`) se aplica además `(x - 0.45) / 0.225`, desplazando la distribución de entrada de los 10 modelos 3D.
