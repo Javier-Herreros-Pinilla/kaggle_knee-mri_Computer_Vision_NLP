@@ -8,6 +8,8 @@ Está diseñada en **tres niveles progresivos e interconectados**:
 - **[Nivel 2 — Intermedio](#nivel-2--intermedio-arquitectura-decisiones-e-intuición-técnica):** asume que has leído el Nivel 1. Explica *cómo* está construido el *pipeline* real del proyecto, los nombres de los componentes, los hiperparámetros, las decisiones de diseño y los resultados obtenidos.
 - **[Nivel 3 — Avanzado](#nivel-3--avanzado-formulación-matemática-completa-y-algoritmos):** asume que has leído los Niveles 1 y 2. Presenta todas las ecuaciones matemáticas exactas, la geometría física DICOM, las arquitecturas neuronales, la función de pérdida, la optimización, el *stacking* en espacio Z-Logit y el diagnóstico cuantitativo de los errores encontrados.
 
+> **Cómo leer las fórmulas:** justo debajo de cada ecuación encontrarás un recuadro compacto **`Leyenda`** que define brevemente cada letra y símbolo (*qué es, por qué y para qué*), para que puedas leer fórmula y significado casi a la vez sin desplazarte.
+
 ---
 
 ## 🧭 Índice navegable y mapa de interconexión
@@ -161,6 +163,8 @@ Calculamos ese AUC para cada una de las 12 patologías y hacemos la media simple
 Un detalle crítico descubierto en el análisis exploratorio es que en `train_series.csv` las columnas `Fluid_Sensitive` y `Fat_Suppression` coinciden en **todas** las filas, colapsando dos propiedades físicas distintas en un solo eje. Por ello, ambas se reconstruyen desde las cabeceras DICOM:
 
 1. **Ponderación (`weight`):** primero se buscan patrones explícitos en `SeriesDescription` + `SequenceName` (evaluando `GRE` mediante `ScanningSequence` primero). Como respaldo se usan los tiempos de eco y repetición: `T1` ($T_R < 800\text{ ms}$), `T2` ($T_R \ge 800\text{ ms},\, T_E > 60\text{ ms}$) y `PD` ($T_R \ge 800\text{ ms},\, T_E \le 60\text{ ms}$). `fluid` es verdadero para `PD` o `T2`.
+
+   > **Leyenda:** $T_R$ (*Repetition Time*, tiempo entre pulsos magnéticos en ms) y $T_E$ (*Echo Time*, tiempo hasta medir la señal en ms); determinan qué tejido brilla más y sirven para distinguir secuencias `T1` (anatomía/grasa), `T2` (líquido/inflamación) y `PD` (densidad protónica/meniscos) cuando el nombre de la serie no lo aclara.
 2. **Supresión grasa (`fatsat`):** expresiones regulares sobre la descripción (`fs`, `fatsat`, `stir`, `spair`, `spir`, `we`, `water excit`, `tirm`, `sting`, `fatsup`) o tokens exactos en `ScanOptions` (`FS`, `FATSAT`, `FAT_SAT`, `FSAT`).
 
 Con esas propiedades se seleccionan los **6 *slots* anatómicos** (eligiendo la serie con más cortes en caso de empate), sumando **`20.130` series-slot** en entrenamiento:
@@ -194,6 +198,8 @@ Con esas propiedades se seleccionan los **6 *slots* anatómicos** (eligiendo la 
 2. **Etiquetas LLM (`report_labels_v2.csv`, `4.406 / 4.407` estudios):** probabilidades y confianza por estudio/patología convertidas a un peso dinámico en `[0.25, 1.0]`:
 
    $$W = 0.25 + 0.75 \cdot \text{conf}$$
+
+   > **Leyenda:** $W$ peso final del ejemplo en la pérdida (rango `[0.25, 1.0]`); $\text{conf} \in [0, 1]$ confianza del LLM sobre esa etiqueta; `0.25` suelo mínimo para no descartar ningún informe; `0.75` escala que lleva una confianza perfecta hasta peso `1.0` (frente a `3.0` en *Gold*).
 
 3. **Extractor NLP léxico de respaldo** (incluido en los cuadernos `01`–`03` por si falta el CSV LLM):
    - Normalización Unicode `NFKD` y división inteligente por cláusulas uniendo encabezados anatómicos.
@@ -318,6 +324,8 @@ En el sistema de referencia **LPS** (*Left–Posterior–Superior*, en milímetr
 
 $$\hat{\mathbf{n}} = \hat{\mathbf{r}}_x \times \hat{\mathbf{r}}_y, \qquad k = \mathbf{p} \cdot \hat{\mathbf{n}}$$
 
+> **Leyenda:** $\mathbf{p}$ esquina superior izquierda del corte en mm (`ImagePositionPatient`); $\hat{\mathbf{r}}_x, \hat{\mathbf{r}}_y$ vectores unitarios de fila y columna (`ImageOrientationPatient`); $\times$ producto vectorial que da la normal unitaria $\hat{\mathbf{n}}$ perpendicular al corte; $\cdot$ producto escalar que proyecta $\mathbf{p}$ sobre $\hat{\mathbf{n}}$; $k$ posición real (en mm) a lo largo de la pila para ordenar las capas.
+
 Ordenar de forma creciente por $k$ produce una secuencia espacialmente monótona independientemente del nombre de archivo (`SOPInstanceUID`).
 
 ### Inferencia geométrica de lateralidad
@@ -328,6 +336,8 @@ $$\mathbf{c} = \mathbf{p} + \hat{\mathbf{r}}_x \,\Delta_c \frac{N_c}{2} + \hat{\
 Sea $\tilde{c}_x = \operatorname{mediana}(c_x)$ a través de las series del estudio. Si falta la etiqueta `Laterality` y $|\tilde{c}_x| \ge 20.0\text{ mm}$:
 
 $$\text{side} = \begin{cases} \text{R (derecha)} & \text{si } \tilde{c}_x < 0 \\ \text{L (izquierda)} & \text{si } \tilde{c}_x > 0 \end{cases}$$
+
+> **Leyenda:** $\mathbf{c}$ coordenada 3D del centro del corte en LPS; $\Delta_c, \Delta_r$ tamaño físico de píxel en columna y fila (`PixelSpacing`, mm/px); $N_c, N_r$ ancho y alto en píxeles (dividir por 2 lleva de la esquina $\mathbf{p}$ al centro); $\tilde{c}_x$ mediana entre series de la coordenada izquierda–derecha (evita series atípicas); $|\cdot|$ valor absoluto que exige estar a $\ge 20\text{ mm}$ del centro del imán para asignar `R` o `L` sin dudas.
 
 Para mapear rodillas derechas al marco canónico izquierdo (preservando orientación medial/lateral), se aplica una reflexión en el eje anatómico *Left–Right*: espejo en columna (`dims=[-1]`) para planos coronal y axial, e inversión del eje de profundidad (`dims=[0]`) para el plano sagital.
 
@@ -342,6 +352,8 @@ $$s_{\text{eff}} \le \frac{d}{2} = 0.5\text{ mm/px}$$
 La cuantización por serie transforma cada intensidad bruta $I$ en un entero `uint8` mediante recorte robusto entre los percentiles $p_1$ y $p_{99}$:
 
 $$I_q = \operatorname{round}\!\left(255 \cdot \operatorname{clip}\!\left(\frac{I - p_1}{\max(p_{99} - p_1,\, \varepsilon)},\, 0,\, 1\right)\right) \in \{0,\dots,255\}$$
+
+> **Leyenda:** $L = 130.0\text{ mm}$ lado del recorte físico; $P$ tamaño en píxeles (`224` o `336`); $s_{\text{eff}} = L/P$ milímetros que representa cada píxel; $d$ tamaño mínimo del detalle a detectar (~`1 mm` en menisco); $I$ intensidad DICOM original; $I_q$ valor cuantizado en `uint8`; $p_1, p_{99}$ percentiles 1 y 99 (eliminan *outliers* extremos); $\varepsilon$ constante mínima (evita división por 0); $\operatorname{clip}$ acota al rango `[0, 1]`; $\operatorname{round}$ redondea al entero más cercano.
 
 ---
 
@@ -358,6 +370,8 @@ Tras el último bloque ($\mathbf{Z}^{(12)} = [\mathbf{z}_{\text{CLS}}, \mathbf{Z
 
 $$\mathbf{x}_s = \left[\mathbf{z}_{\text{CLS}} \;\|\; \operatorname{GeM}(\mathbf{Z}_{\text{patch}})\right] \in \mathbb{R}^{768}$$
 
+> **Leyenda:** $\mathbf{X}$ imagen 2.5D de un *slot* ($3 \times P \times P$); $N=(P/14)^2$ n.º de parches; $D=384$ dimensión interna; $Z$ matriz de *tokens* de entrada al bloque; $W_Q, W_K, W_V$ matrices aprendibles que proyectan $Z$ en consultas $Q$ (qué busco), claves $K$ (qué ofrezco) y valores $V$ (qué información aporto); $\top$ traspuesta (para medir similitud entre $Q$ y $K$); $d_k$ dimensión por cabeza ($\sqrt{d_k}$ evita que $\operatorname{softmax}$ se sature); $\mathbf{z}_{\text{CLS}} \in \mathbb{R}^{384}$ *token* resumen global; $\mathbf{Z}_{\text{patch}}$ *tokens* espaciales de los parches; $\|$ concatenación; $\mathbf{x}_s \in \mathbb{R}^{768}$ vector final del *slot*.
+
 ### 3.2.2 ResNet-200D (CNN profunda 2.5D)
 Reemplaza el *stem* $7\times 7$ clásico por un *deep stem* de tres convoluciones $3\times 3$ y añade un *AvgPool* $2\times 2$ antes de la proyección $1\times 1$ en los atajos con *downsample* (variante *D* de He et al.) para evitar perder información espacial. Cada bloque *bottleneck* residual sigue:
 
@@ -367,6 +381,8 @@ donde $\mathcal{F}$ encadena convoluciones $1\times 1 \to 3\times 3 \to 1\times 
 
 $$\mathbf{x}_s = \operatorname{GeM}\!\left(\operatorname{reshape}(\mathbf{F},\, [2048, H'W'])\right) \in \mathbb{R}^{2048}$$
 
+> **Leyenda:** $\mathbf{x}$ entrada al bloque residual; $\mathcal{F}(\mathbf{x};\{W_i\})$ rama convolucional con pesos $W_i$ (aprende el cambio o *residuo*); $W_s\,\mathbf{x}$ atajo (*skip connection*) que adapta tamaño/canales para sumar sin perder señal en 200 capas; $\sigma$ activación `ReLU` final; $\mathbf{y}$ salida del bloque; $\mathbf{F}$ mapa final de `2048` canales con alto $H'$ y ancho $W'$; $\mathbf{x}_s$ descriptor del *slot* tras resumir el plano espacial $H'W'$.
+
 ### 3.2.3 DenseNet-121 3D (MONAI, CNN volumétrica)
 Recibe un volumen $\mathbf{V} \in [0, 1]^{1 \times D_0 \times P \times P}$ con $D_0 = 9$ cortes en escala de grises (sin normalización ImageNet). Debido a los 5 *downsamplings* factor $2$ de la red ($2^5 = 32$), se interpola trilinealmente en profundidad a $D = 32$:
 
@@ -375,6 +391,8 @@ $$\tilde{\mathbf{V}} = \operatorname{Interp}_{\text{trilinear}}(\mathbf{V},\, (3
 Dentro de cada bloque denso, cada capa $\ell$ recibe la concatenación por canales de **todos** los mapas previos:
 
 $$\mathbf{x}_\ell = H_\ell\!\left([\mathbf{x}_0,\, \mathbf{x}_1,\, \dots,\, \mathbf{x}_{\ell-1}]\right)$$
+
+> **Leyenda:** $\mathbf{V}$ volumen original de $D_0 = 9$ cortes en escala de grises (`[0, 1]`); $\tilde{\mathbf{V}}$ volumen re-muestreado a profundidad $D = 32$ ($2^5$, necesario para atravesar 5 *downsamplings* sin colapsar); $\ell$ índice de capa dentro del bloque denso; $\mathbf{x}_0,\dots,\mathbf{x}_{\ell-1}$ salidas de todas las capas anteriores; $[\cdot,\dots,\cdot]$ concatenación por canales (reutiliza rasgos 3D y facilita el gradiente); $H_\ell$ bloque compuesto `BN–ReLU–Conv3D` que genera $\mathbf{x}_\ell$.
 
 donde $H_\ell = \operatorname{Conv3D}_{1\times 1\times 1} \to \operatorname{Conv3D}_{3\times 3\times 3}$ (precedidas por `BatchNorm3D` + `ReLU`). Esto maximiza la reutilización de gradientes y características volumétricas. La salida final es $\mathbf{x}_s \in \mathbb{R}^{1024}$ (nota de implementación: el atributo `self.gem = GeMPooling(p=3.0)` se conserva en `__init__` para compatibilidad estricta de `load_state_dict(..., strict=True)` con los checkpoints entrenados).
 
@@ -386,6 +404,8 @@ donde $H_\ell = \operatorname{Conv3D}_{1\times 1\times 1} \to \operatorname{Conv
 Para un conjunto de $N$ activaciones $\{x_i\}_{i=1}^N$ por canal y parámetro aprendible $p$ (inicializado en $3.0$, acotado con $\epsilon = 10^{-6}$):
 
 $$\operatorname{GeM}(\{x_i\}) = \left(\frac{1}{N}\sum_{i=1}^{N} \max(x_i, \epsilon)^p\right)^{1/p}$$
+
+> **Leyenda:** $N$ n.º de posiciones espaciales o parches por canal; $x_i$ activación en la posición $i$; $\epsilon = 10^{-6}$ piso positivo (evita raíces o potencias indefinidas con ceros/negativos); $p$ exponente entrenable (iniciado en `3.0`) que regula cuánto pesan los picos de lesión frente al promedio global.
 
 Interpola de forma diferenciable entre media aritmética ($p = 1$) y máximo ($p \to \infty$).
 
@@ -404,6 +424,8 @@ Dada la representación $\mathbf{x}_{b,s} \in \mathbb{R}^{d}$ del estudio $b$ y 
 
    $$\mathbf{c}_{b,o} = \operatorname{Dropout}_{0.3}\!\left(\sum_{s=1}^{6} \alpha_{b,o,s}\,\mathbf{h}_{b,s}\right), \qquad \ell_{b,o} = \mathbf{c}_{b,o} \cdot \mathbf{w}_o + b_o$$
 
+> **Leyenda:** $b$ índice del estudio en el *batch*; $s\in\{1,\dots,6\}$ índice del *slot*; $o\in\{1,\dots,12\}$ índice de la patología; $d$ dimensión del *backbone* (`768`/`2048`/`1024`); $H=384$ dimensión común oculta; $\mathbf{x}_{b,s}$ vector del *slot*; $\phi$ proyección `LayerNorm→Linear→GELU→Dropout`; $\mathbf{e}_s$ *embedding* que identifica qué plano/contraste es el *slot*; $\mathbf{h}_{b,s}$ *slot* proyectado; $m_{b,s}$ máscara (`1` si existe, `0` si falta); $\mathbf{q}_o$ consulta aprendida por patología; $u_{b,o,s}$ afinidad patología–*slot* (`-10^4` anula *slots* ausentes); $\alpha_{b,o,s}$ peso de atención ($\sum_s \alpha = 1$); $\mathbf{c}_{b,o}$ resumen visual específico de la lesión; $\mathbf{w}_o, b_o$ pesos y sesgo lineales que producen el *logit* final $\ell_{b,o}$.
+
 ---
 
 ## 3.4 Función de pérdida, optimización y estabilidad de entrenamiento
@@ -412,6 +434,8 @@ Dada la representación $\mathbf{x}_{b,s} \in \mathbb{R}^{d}$ del estudio $b$ y 
 Sea $p = \sigma(\ell)$ la probabilidad predicha, $y \in [0, 1]$ la etiqueta objetivo y $W_{i,j}$ el peso del ejemplo (`3.0` en *Gold*, $0.25 + 0.75\cdot\text{conf}_{i,j}$ en LLM). Con `gamma_neg` $\gamma_- = 3$, `gamma_pos` $\gamma_+ = 1$ y `clip` $c = 0$:
 
 $$\mathcal{L}_{i,j} = -\,W_{i,j} \left[ y\,(1 - p)^{\gamma_+}\log(p) + (1 - y)\,p_m^{\gamma_-}\log(1 - p_m) \right], \qquad p_m = \max(p - c,\, 0)$$
+
+> **Leyenda:** $i, j$ índices de estudio y patología; $\mathcal{L}_{i,j}$ pérdida resultante; $W_{i,j}$ peso por calidad de etiqueta (`3.0` *Gold*, dinámico LLM); $y\in[0,1]$ etiqueta objetivo; $\ell$ *logit* de salida y $p=\sigma(\ell)$ su probabilidad; $\gamma_+=1$ y $\gamma_-=3$ exponentes focales asimétricos (atenúan negativos fáciles cuando $p$ es bajo); $c=0$ umbral de recorte opcional que define la probabilidad desplazada $p_m$.
 
 El factor $p^3$ suprime fuertemente los negativos fáciles ($p \ll 1$), concentrando la actualización de gradientes en falsos positivos y lesiones poco prevalentes.
 
@@ -427,6 +451,8 @@ El factor $p^3$ suprime fuertemente los negativos fáciles ($p \ll 1$), concentr
 
   $$\theta_{\text{EMA}}^{(t)} = 0.999\,\theta_{\text{EMA}}^{(t-1)} + 0.001\,\theta^{(t)}$$
 
+  > **Leyenda:** $\theta_t$ pesos del modelo en el paso $t$; $\eta_t$ tasa de aprendizaje actual (*OneCycleLR*); $\hat{m}_t, \hat{v}_t$ media móvil y varianza corregidas del gradiente (`Adam`); $\varepsilon$ evita división por 0; $\lambda$ *weight decay* desacoplado; $K$ pasos de acumulación con micro-*batch* $B$ para lograr $B_{\text{eff}} = K \cdot B$; $S$ factor dinámico de `GradScaler` (evita *underflow* en FP16); $\mathbf{g}$ vector de gradientes y $\|\mathbf{g}\|_2$ su norma euclídea (limitada a `5.0`); $\theta_{\text{EMA}}^{(t)}$ pesos suavizados por media móvil exponencial.
+
 ---
 
 ## 3.5 ROC AUC, espacio Z-Logit, TTA y Stacking v2
@@ -435,6 +461,8 @@ El factor $p^3$ suprime fuertemente los negativos fáciles ($p \ll 1$), concentr
 Para una clase con conjunto de positivos $\mathcal{P}$ y negativos $\mathcal{N}$ y puntuaciones $s(\cdot)$:
 
 $$\operatorname{AUC} = \frac{1}{|\mathcal{P}|\,|\mathcal{N}|} \sum_{i \in \mathcal{P}} \sum_{j \in \mathcal{N}} \left(\mathbf{1}[s_i > s_j] + \tfrac{1}{2}\mathbf{1}[s_i = s_j]\right)$$
+
+> **Leyenda:** $\mathcal{P}, \mathcal{N}$ conjuntos de estudios positivos y negativos de una clase; $|\cdot|$ cardinalidad (n.º de elementos); $s_i, s_j$ puntuaciones predichas al positivo $i$ y al negativo $j$; $\mathbf{1}[\cdot]$ función indicadora (`1` si la comparación se cumple, `0` si no; los empates valen `1/2`).
 
 Esta identidad demuestra dos propiedades clave: (1) el AUC es **invariante a cualquier transformación estrictamente creciente** (por eso `rank(pct=True)` en una sola columna conserva exactamente el AUC), y (2) al **promediar** varios modelos o columnas, una transformación previa monótona no lineal (como *rank* o *logit*) **sí** cambia el orden relativo.
 
@@ -448,10 +476,14 @@ Con la caché de `9` cortes índices $\{0,\dots,8\}$:
 
   $$p_{\text{TTA}}^{3\text{D}} = 0.50\,p_{[0:9]} + 0.25\,p_{[0:8]} + 0.25\,p_{[1:9]}$$
 
+> **Leyenda:** $p_{[a,b,c]}$ predicción 2.5D usando los 3 cortes de índices $a, b, c$ (mismo paso físico); $p_{[a:b]}$ predicción 3D usando el bloque contiguo de cortes de $a$ a $b-1$; los coeficientes (`0.40/0.20` en 2.5D y `0.50/0.25` en 3D) son los pesos de promedio, priorizando la vista central/completa y sumando `1.0`.
+
 ### Transformación al espacio Z-Logit (sin fuga de datos)
 Para cada modelo $m \in \{1,\dots,M\}$ ($M = 6$) y patología $o$, primero aplicamos el *logit* acotado y luego estandarizamos usando **únicamente** $(\mu_{m,o}^{(f)}, \sigma_{m,o}^{(f)})$ del conjunto de entrenamiento del *fold* $f$:
 
 $$\operatorname{logit}(p) = \ln\!\left(\frac{\tilde{p}}{1 - \tilde{p}}\right), \qquad \tilde{p} = \operatorname{clip}(p, \varepsilon, 1 - \varepsilon), \qquad z_{m,o} = \frac{\operatorname{logit}(p_{m,o}) - \mu_{m,o}^{(f)}}{\sigma_{m,o}^{(f)}}$$
+
+> **Leyenda:** $m\in\{1,\dots,M\}$ rama base ($M=6$); $o$ patología; $f$ *fold*; $\tilde{p}$ probabilidad acotada por $\varepsilon$ (evita $\ln 0$ o $\ln\infty$); $\ln$ logaritmo neperiano (convierte probabilidades en *log-odds* aditivos); $\mu_{m,o}^{(f)}, \sigma_{m,o}^{(f)}$ media y desviación típicas ajustadas **solo** en *train* del *fold* $f$ (sin fuga de datos); $z_{m,o}$ puntuación estandarizada comparable entre arquitecturas.
 
 Este espacio elimina diferencias de calibración/temperatura entre DINOv2, ResNet-200D y DenseNet 3D y coloca todas las salidas en una escala aditiva gaussiana ideal para combinaciones lineales.
 
@@ -462,6 +494,8 @@ Este espacio elimina diferencias de calibración/temperatura entre DINOv2, ResNe
 
    $$\min_{\mathbf{w} \in \Delta^{M-1}} \frac{\sum_{i} W_i\,\operatorname{BCE}\!\left(y_i,\, \sigma(\mathbf{z}_i^\top \mathbf{w})\right)}{\sum_{i} W_i} + \lambda\,\|\mathbf{w} - \mathbf{w}_0\|_2^2$$
 
+   > **Leyenda:** $\mathbf{w}$ vector de pesos por modelo dentro del símplex $\Delta^{M-1}$ ($w_m \ge 0$, $\sum_m w_m = 1$, impide signos negativos); $W_i$ peso del estudio (*Gold*/LLM); $y_i$ etiqueta; $\mathbf{z}_i$ vector de $M$ Z-Logits del estudio $i$; $\sigma(\cdot)$ sigmoide (vuelve a probabilidad); $\operatorname{BCE}$ entropía cruzada binaria; $\lambda=0.02$ fuerza de regularización L2 hacia el promedio uniforme $\mathbf{w}_0 = \frac{1}{M}\mathbf{1}$ (evita sobreajuste).
+
    sujeto a $w_m \ge 0$ y $\sum_{m=1}^{M} w_m = 1$, con $\lambda = 0.02$ y $\mathbf{w}_0 = \frac{1}{M}\mathbf{1}$. Al ser no negativo, normalizado y regularizado hacia el promedio equilibrado, **no puede invertir signos** ni sobreajustar a las pocas etiquetas *Gold*.
 2. **`zlogit_logreg_l2`:** regresión logística binaria con penalización L2 (`C = 0.05`) sobre los 6 Z-Logits de la propia clase.
 3. **`xgb_monotone`:** `XGBoost` fuertemente regularizado (`n_estimators=400`, `max_depth=2`, `lr=0.02`, `reg_alpha=2.0`, `reg_lambda=10.0`) usando `12` variables de la propia clase con **restricciones monótonas** (`monotone_constraints=+1`): si todas las puntuaciones base suben ($x_A \le x_B$), el árbol garantiza $\hat{y}(x_A) \le \hat{y}(x_B)$. En cada división, XGBoost maximiza la ganancia de 2.º orden:
@@ -470,6 +504,8 @@ Este espacio elimina diferencias de calibración/temperatura entre DINOv2, ResNe
 
    donde $G = \sum g_i$ y $H = \sum h_i$ son las sumas de gradientes y hessianos de la pérdida logística.
 4. **`hybrid_blend`:** combinación fija en espacio *logit*: $z_h = 0.50\,\operatorname{logit}(p_{\text{LR}}) + 0.35\,\operatorname{logit}(p_{\text{Sx}}) + 0.15\,\operatorname{logit}(p_{\text{XGB}})$.
+
+> **Leyenda:** $x_A, x_B$ vectores de entrada y $\hat{y}$ predicción (la restricción monótona obliga a que más señal nunca baje la predicción); $\mathcal{G}$ ganancia de dividir un nodo en hijo izquierdo ($L$) y derecho ($R$); $g_i, h_i$ primera y segunda derivadas de la pérdida por muestra; $\lambda_{\text{reg}}$ penalización L2 sobre hojas (`reg_lambda=10.0`); $\gamma$ coste mínimo para crear una división; $z_h$ *logit* final híbrido que mezcla Regresión Logística (`LR`), Simplex (`Sx`) y XGBoost monótono (`XGB`).
 
 ---
 
@@ -485,6 +521,8 @@ Este espacio elimina diferencias de calibración/temperatura entre DINOv2, ResNe
 **Verificación por huella sintética (*fingerprint*):** al guardar cada `.pth` se evalúa un tensor determinista $\mathbf{X}_{\text{fp}}$ y se almacena $\mathbf{y}_{\text{fp}} = f_\theta(\mathbf{X}_{\text{fp}})$. En la regeneración `rsna-knee-oof-regeneration` v4 (con `DenseNet3DModel` corregido y `remap_dinov2_state_dict`), los **30/30 checkpoints** verificaron:
 
 $$\max_j \left|\, f_{\hat{\theta}}(\mathbf{X}_{\text{fp}})_j - y_{\text{fp},j} \,\right| = 0.00000$$
+
+> **Leyenda:** $x$ entrada normalizada en `[0, 1]` y $\hat{x}$ entrada desplazada por error en v9; $\mathbf{X}_{\text{fp}}$ tensor sintético determinista de prueba; $f_\theta$ red original al entrenar y $f_{\hat{\theta}}$ red recargada en inferencia; $y_{\text{fp},j}$ salida de referencia para la patología $j$; $\max_j |\cdot|$ mayor discrepancia absoluta entre las 12 clases (`0.00000` certifica equivalencia exacta).
 
 Esto certifica numéricamente que el grafo de cómputo, los nombres de capa y la normalización en inferencia son **idénticos** a los de entrenamiento.
 
