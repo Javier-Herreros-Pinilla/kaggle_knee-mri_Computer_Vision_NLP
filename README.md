@@ -109,9 +109,9 @@ La competición finalizó el **22 de octubre de 2026**. A continuación se resum
 
 | Entrega / Referencia | Fecha (UTC) | Public LB (Macro AUC) | Private LB (Macro AUC) | Notas |
 | :--- | :---: | :---: | :---: | :--- |
-| **Stacking v11 (`notebook2414b9d250 \| Version 11`)** | 2026-12-20 | **0.824** | `0.806` | **Récord Public LB** (`TTA + Stacking v2 Z-Logit Simplex + DenseNet3D corregida`, `+0.011` Pub / `+0.012` Priv vs v9) |
+| **Stacking v11 (`05 - RSNA Knee Inference Submission \| Version 11`)** | 2026-12-20 | **0.824** | `0.806` | **Récord Public LB** (`TTA + Stacking v2 Z-Logit Simplex + DenseNet3D corregida`, `+0.011` Pub / `+0.012` Priv vs v9) |
 | **Entrega inicial (`JavierHerreros`)** | 2026-08-17 | `0.822` | **0.808** | Mejor Private LB registrado |
-| **Stacking v9 (`notebook2414b9d250 \| Version 9`)** | 2026-11-18 | `0.813` | `0.794` | Pipeline previo con bugs de `DenseNet3D` y XGBoost v1 |
+| **Stacking v9 (`05 - RSNA Knee Inference Submission \| Version 9`)** | 2026-11-18 | `0.813` | `0.794` | Pipeline previo con bugs de `DenseNet3D` y XGBoost v1 |
 | *Entregas de depuración (`v1`, `v3`–`v8`)* | Oct–Nov 2026 | `0.500` | `0.500` | Activación del *fallback* neutro (`0.5`) durante integración offline |
 | **Referencia Top 10 oficial** | 2026-10-22 | — | `0.957–0.960` | 1.º `Team Kangaroo🦘` (`0.960`), 2.º `MURAD` (`0.960`), 3.º `DataTech Club` (`0.959`) |
 
@@ -133,7 +133,7 @@ La regeneración limpia en Kaggle (`rsna-knee-oof-regeneration` v4, con `DenseNe
 | Nivel 2 v2: `hybrid_blend` | — | `0.79477` / `0.78446` | — |
 | **Nivel 2 v2: `zlogit_simplex_blend` (ganador)** | — | **`0.79594`** / **`0.78692`** | **`+0.0305` vs v1** |
 
-El ganador `zlogit_simplex_blend` supera a la mejor rama individual (`dino336` + TTA) en **8 de las 12 patologías** (`ACL`, `Medial Meniscus`, `Lateral Meniscus`, `Lateral OA`, `PF OA`, `Effusion`, `Synovitis`, `Fracture`). El *bundle* v2 se publicó en `javierherreros/extras-entrega-rsna` y la ejecución **`notebook2414b9d250 | Version 11`** (tras el cierre de la competición) alcanzó **Public `0.824` / Private `0.806`**.
+El ganador `zlogit_simplex_blend` supera a la mejor rama individual (`dino336` + TTA) en **8 de las 12 patologías** (`ACL`, `Medial Meniscus`, `Lateral Meniscus`, `Lateral OA`, `PF OA`, `Effusion`, `Synovitis`, `Fracture`). El *bundle* v2 se publicó en `javierherreros/extras-entrega-rsna` y la ejecución **`05 - RSNA Knee Inference Submission | Version 11`** (tras el cierre de la competición) alcanzó **Public `0.824` / Private `0.806`**.
 
 ### Coherencia de nombres (actualizado)
 - **Cuadernos `01`–`04`:** nombres de salida unificados por arquitectura (`dinov2_`, `resnet200d_`, `densenet_` tanto en `.pth` como en `oof_*.csv`), corrigiendo además en `03_train_densenet121_3d.ipynb` el prefijo literal `dinov2_` y la exportación de `oof_preds[va]` (mejor época).
